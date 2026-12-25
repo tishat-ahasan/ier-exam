@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>IER Practical Exam</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Playfair+Display:wght@700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">IER Practical Exam</div>
+  <div class="who" id="who" hidden></div>
+  <div class="timer" id="timer" role="timer" hidden></div>
+  <div class="saved" id="saved" role="status"></div>
+</header>
+
+<main id="start" class="start">
+  <h1>HTML, Google Forms, prompting and video editing</h1>
+  <p class="lead">Three tasks, 30 marks, <span class="mins">50</span> minutes. You can do them in any order.</p>
+  <form id="startForm" class="card">
+    <label for="name">Full name</label>
+    <input id="name" autocomplete="off" maxlength="100" required>
+    <label for="sid">Student ID</label>
+    <input id="sid" autocomplete="off" maxlength="40" required>
+    <label for="pw">Exam password</label>
+    <input id="pw" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" required placeholder="Your teacher gives you this">
+    <button class="primary" id="startBtn">Start the exam</button>
+    <p class="hint" id="startMsg" role="status"></p>
+  </form>
+  <ul class="rules">
+    <li>You have <span class="mins">50</span> minutes. The clock at the top shows the time left. After that you can still finish and submit, but the extra time is recorded and sent to your teacher.</li>
+    <li>Sign in to your Google account now. You need it for Task 2.</li>
+    <li>Your work is saved in this browser as you type. If the page closes, open it again on the same computer and enter the same ID and password. The clock keeps running.</li>
+    <li>Do the exam on a lab computer. The internet address of the computer is recorded with your answers.</li>
+    <li>Do not share your password. Students near you may have a different exam.</li>
+    <li>Write your answers in English.</li>
+  </ul>
+</main>
+
+<div id="exam" hidden>
+  <div class="timeup" id="timeUp" role="alert" hidden>Your <span class="mins">50</span> minutes are over. You can keep working and submit, but the extra time is recorded and sent to your teacher.</div>
+  <nav class="tabs" aria-label="Tasks">
+    <button data-task="1">Task 1: HTML <span>10</span></button>
+    <button data-task="2">Task 2: Google Form <span>10</span></button>
+    <button data-task="3">Task 3: Video <span>10</span></button>
+    <button data-task="4">Check and submit</button>
+  </nav>
+  <main>
+    <section data-panel="1">
+      <h2>Change the web page</h2>
+      <p>Compare the two pictures. There are <b>10 changes</b>. Edit the HTML below until your page looks like the second picture. Each change carries 1 mark.</p>
+      <p>You will need these values: <span id="values"></span></p>
+      <div class="two">
+        <figure><figcaption>Page now</figcaption><a target="_blank" id="beforeLink"><img id="beforePic" alt="Picture of the page before the changes"></a></figure>
+        <figure><figcaption>Page you must make</figcaption><a target="_blank" id="afterLink"><img id="afterPic" alt="Picture of the page after the changes"></a></figure>
+      </div>
+      <div class="two work">
+        <div class="pane"><div class="bar"><label for="html">Your HTML</label><button type="button" id="reset">Start again</button></div><textarea id="html" class="code" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea></div>
+        <div class="pane"><div class="bar"><span id="peekTitle">Your page</span><button type="button" id="peek">Show the target</button></div><iframe id="preview" title="Your page" sandbox></iframe><img id="peekPic" alt="Picture of the page you must make" hidden></div>
+      </div>
+    </section>
+
+    <section data-panel="2">
+      <h2>Build a Google Form</h2>
+      <h3>Part A: the form <span class="marks">7 marks</span></h3>
+      <p>Open <a href="https://forms.google.com" target="_blank" rel="noopener">forms.google.com</a> in a new tab and build this form exactly.</p>
+      <dl class="spec">
+        <dt>Title</dt><dd id="formTitle"></dd>
+        <dt>Description</dt><dd id="formDesc"></dd>
+      </dl>
+      <div class="scroll"><table id="formTable"></table></div>
+      <p>When it is ready, publish it, let <b>anyone with the link</b> respond, and do not collect email addresses. Open your link in a private window to check that it works without signing in. Leave the form open after the exam.</p>
+      <label for="formLink">Responder link of your form</label>
+      <input id="formLink" type="url" inputmode="url" autocomplete="off" maxlength="500" placeholder="https://docs.google.com/forms/d/e/.../viewform">
+      <p class="hint" id="linkHint" role="status"></p>
+
+      <h3>Part B: a prompt <span class="marks">3 marks</span></h3>
+      <p id="promptTask"></p>
+      <p>You are marked on how clear and specific the prompt is. Do not paste the AI's answer.</p>
+      <label for="prompt">Your prompt</label>
+      <textarea id="prompt" rows="7" maxlength="5000"></textarea>
+    </section>
+
+    <section data-panel="3">
+      <h2>Write the video editing steps</h2>
+      <p>The first video is the raw recording. The second is the finished edit. <b>The videos have no sound</b>, so you do not need earphones.</p>
+      <div class="two">
+        <figure><figcaption>Raw recording</figcaption><video id="v1" controls muted preload="metadata" playsinline></video></figure>
+        <figure><figcaption>Finished edit</figcaption><video id="v2" controls muted preload="metadata" playsinline></video></figure>
+      </div>
+      <h3>How to do this task</h3>
+      <ol class="howto">
+        <li>Play both videos to the end. Note how long each one is.</li>
+        <li>Play them again and pause wherever the finished edit is different from the raw recording. There are <b>5 changes</b>.</li>
+        <li>Write each change in its own box below. Say <b>what you do</b> (for example cut, move or add) and give <b>the exact details</b>: which part or clip, the time where it is, and any words that appear on screen.</li>
+      </ol>
+      <p class="tip">Things that can change in an edit: a part is cut out from the start, the middle or the end; clips are put in a different order; words are added on the screen; a transition (the effect between two clips) is added.</p>
+      <p>Each change carries 2 marks: 1 for the right action and 1 for the exact details. You do not need to write how to import or export the video.</p>
+      <div class="given"><b>Start</b> Open your video editor and import the raw recording. <span>Done for you</span></div>
+      <ol id="steps"></ol>
+      <button type="button" id="addStep">Add another box</button>
+      <div class="given"><b>End</b> Export the finished video. <span>Done for you</span></div>
+    </section>
+
+    <section data-panel="4">
+      <h2>Check and submit</h2>
+      <ul class="review" id="review"></ul>
+      <p>You can submit once. After that you cannot change your answers.</p>
+      <button type="button" class="primary" id="submit">Submit my exam</button>
+      <div id="sendState" role="alert"></div>
+    </section>
+  </main>
+</div>
+
+<main id="done" class="start" hidden>
+  <h1>Your exam is submitted</h1>
+  <p class="lead" id="doneText"></p>
+  <p>Do not delete or close your Google Form. It is still being marked.</p>
+</main>
+
+<dialog id="confirm"><p id="confirmText"></p><div><button type="button" id="no">Go back</button><button type="button" class="primary" id="yes">Submit now</button></div></dialog>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

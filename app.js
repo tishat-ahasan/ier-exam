@@ -1,0 +1,243 @@
+(() => {
+  const $ = id => document.getElementById(id);
+  // Must match build_exam.py
+  const SALT = 'ier-exam-v1', ROUNDS = 200000;
+  const MINUTES = typeof EXAM_MINUTES === 'number' && EXAM_MINUTES > 0 ? EXAM_MINUTES : 50, LIMIT = MINUTES * 60000;
+  const CHANGES = 5; // video changes asked for in Task 3
+  let EXAM = null, key = null, assets = {}, picture = '', state = null, saveTimer, previewTimer, clock;
+
+  const squash = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const draftKey = id => 'ier-exam-' + EXAM.set + '-' + squash(id);
+  const words = s => (s.trim().match(/\S+/g) || []).length;
+  const steps = () => state.steps.map(s => s.trim()).filter(Boolean);
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const mmss = ms => { const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  document.querySelectorAll('.mins').forEach(e => e.textContent = MINUTES);
+
+  /* ---------- Opening a set with its password ---------- */
+  async function unlock(password) {
+    const enc = new TextEncoder(), clean = password.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const base = await crypto.subtle.importKey('raw', enc.encode(clean), 'PBKDF2', false, ['deriveBits']);
+    const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(SALT), iterations: ROUNDS }, base, 384));
+    const id = Array.from(bits.slice(0, 16), b => b.toString(16).padStart(2, '0')).join('');
+    key = await crypto.subtle.importKey('raw', bits.slice(16), 'AES-GCM', false, ['decrypt']);
+    const bundle = JSON.parse(new TextDecoder().decode(await open('exam/' + id + '.bin')));
+    EXAM = bundle.exam; assets = bundle.assets;
+  }
+  async function open(url) {
+    const res = await fetch(url, { cache: 'no-cache' });
+    if (!res.ok) throw res.status;
+    const buf = new Uint8Array(await res.arrayBuffer());
+    return crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, key, buf.slice(12));
+  }
+  const files = {};
+  const asset = name => files[name] || (files[name] = open('exam/' + assets[name].file).then(b => URL.createObjectURL(new Blob([b], { type: assets[name].type }))));
+
+  $('startForm').onsubmit = async e => {
+    e.preventDefault();
+    const name = $('name').value.trim(), sid = $('sid').value.trim(), msg = $('startMsg'), btn = $('startBtn');
+    if (!name || !squash(sid)) { $('sid').setCustomValidity(squash(sid) ? '' : 'Enter your student ID using English letters or numbers.'); $('startForm').reportValidity(); return; }
+    if (!window.crypto || !crypto.subtle) { msg.textContent = 'This browser cannot open the exam. Use Chrome, Edge or Firefox, and the https:// link.'; return; }
+    btn.disabled = true; msg.textContent = 'Opening the exam…';
+    try {
+      if (!EXAM) { await unlock($('pw').value); ready(); }
+    } catch (err) {
+      btn.disabled = false; EXAM = null;
+      msg.textContent = err === 404 || (err && err.name === 'OperationError') ? 'This password is not correct. Check it with your teacher.'
+        : 'The exam could not be opened. Check the internet and try again.';
+      return;
+    }
+    msg.textContent = ''; btn.disabled = false;
+    begin(name, sid);
+  };
+  $('sid').oninput = () => $('sid').setCustomValidity('');
+  $('pw').oninput = () => { $('startMsg').textContent = ''; };
+
+  function ready() {
+    const h = EXAM.html;
+    $('values').innerHTML = h.values.map(v => `<code>${v}</code>`).join(' ');
+    for (const [k, file] of [['before', h.files.before], ['after', h.files.after]]) asset(file).then(u => { $(k + 'Pic').src = u; $(k + 'Link').href = u; });
+    asset(h.files.after).then(u => { $('peekPic').src = u; });
+    asset(h.picture).then(u => fetch(u)).then(r => r.text()).then(t => { picture = 'data:image/svg+xml,' + encodeURIComponent(t).replace(/'/g, '%27'); if (state && !state.done) draw(); });
+    $('formDesc').textContent = EXAM.form.description;
+    $('formTable').innerHTML = '<tr><th>Question</th><th>Type</th><th>Options</th><th>Settings</th></tr>' + EXAM.form.sections.map(s =>
+      `<tr class="sec"><td colspan="4">${s.name}</td></tr>` + s.rows.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('')).join('');
+    $('promptTask').innerHTML = EXAM.prompt;
+    asset(EXAM.video.before).then(u => { $('v1').src = u; });
+    asset(EXAM.video.after).then(u => { $('v2').src = u; });
+  }
+
+  function newId() {
+    return 'S' + Date.now().toString(36) + '-' + Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(36).padStart(2, '0')).join('');
+  }
+
+  function begin(name, sid) {
+    let old = null;
+    try { old = JSON.parse(localStorage.getItem(draftKey(sid))); } catch (e) {}
+    if (old && old.done) { state = old; return finished(); }
+    state = old || { id: newId(), set: EXAM.set, startedAt: new Date().toLocaleString('en-GB'), startedMs: Date.now(), html: EXAM.html.starter, formLink: '', prompt: '', steps: Array(CHANGES).fill('') };
+    if (!state.startedMs) state.startedMs = Date.now();
+    while (state.steps.length < CHANGES) state.steps.push('');
+    state.name = name; state.studentId = sid;
+    $('who').textContent = `${name}, ${sid}`; $('who').hidden = false;
+    $('formTitle').textContent = `${EXAM.form.title} - ${sid}`;
+    $('html').value = state.html; $('formLink').value = state.formLink; $('prompt').value = state.prompt;
+    drawSteps(); draw(); checkLink(); save();
+    $('start').hidden = true; $('exam').hidden = false; show(1);
+    tick(); clearInterval(clock); clock = setInterval(tick, 1000);
+    sendStart(!!old);
+  }
+
+  /* ---------- Clock ---------- */
+  const used = () => Date.now() - state.startedMs;
+  function tick() {
+    const left = LIMIT - used(), t = $('timer');
+    t.hidden = false;
+    if (left > 0) { t.textContent = 'Time left ' + mmss(left); t.className = left <= 5 * 60000 ? 'timer low' : 'timer'; }
+    else { t.textContent = 'Over time +' + mmss(-left); t.className = 'timer over'; $('timeUp').hidden = false; }
+  }
+
+  /* ---------- Where the student is working from ---------- */
+  let ipJob = null;
+  const ip = fresh => (!ipJob || fresh) ? (ipJob = lookup()) : ipJob;
+  async function lookup() {
+    const ways = [['https://api.ipify.org?format=json', r => r.json().then(j => j.ip)], ['https://ipv4.icanhazip.com', r => r.text()]];
+    for (const [url, read] of ways) {
+      try {
+        const stop = new AbortController(), t = setTimeout(() => stop.abort(), 5000);
+        const res = await fetch(url, { cache: 'no-store', signal: stop.signal });
+        const v = res.ok ? String(await read(res)).trim() : ''; clearTimeout(t);
+        if (/^[0-9a-f.:]{3,45}$/i.test(v)) return v;
+      } catch (e) { /* try the next one */ }
+    }
+    return '';
+  }
+  const post = body => fetch(SERVER_URL, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=utf-8' } }).then(r => r.json());
+
+  // Tells the server when and where the exam was opened. The student is never kept waiting for it.
+  async function sendStart(again) {
+    const where = await ip();
+    if (where && !state.ipStart) { state.ipStart = where; save(); }
+    const body = { type: 'start', id: state.id, set: state.set, name: state.name, studentId: state.studentId, ip: where, browser: navigator.userAgent.slice(0, 300), again };
+    for (let i = 0; SERVER_URL && i < 4; i++) {
+      if (i) await wait(2000 * i + Math.random() * 4000);
+      try { const reply = await post(body); if (reply.ok || !reply.retry) return; } catch (e) { /* try again */ }
+    }
+  }
+
+  /* ---------- Saving in this browser ---------- */
+  function save() {
+    try { localStorage.setItem(draftKey(state.studentId), JSON.stringify(state)); $('saved').textContent = 'Saved in this browser'; }
+    catch (e) { $('saved').textContent = 'Not saved: keep this page open'; }
+  }
+  function changed() { $('saved').textContent = 'Saving'; clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); }
+  window.addEventListener('pagehide', () => { if (state && !state.done) save(); });
+
+  /* ---------- Task 1 ---------- */
+  // The preview is sealed off from this site, so its picture is placed inside it as text
+  function draw() { $('preview').srcdoc = picture ? state.html.split(EXAM.html.picture).join(picture) : state.html; }
+  $('peek').onclick = () => {
+    const on = $('peekPic').hidden;
+    $('peekPic').hidden = !on; $('preview').hidden = on;
+    $('peekTitle').textContent = on ? 'Page you must make' : 'Your page'; $('peek').textContent = on ? 'Show your page' : 'Show the target';
+  };
+  $('html').oninput = e => { state.html = e.target.value; changed(); clearTimeout(previewTimer); previewTimer = setTimeout(draw, 350); };
+  $('reset').onclick = () => { if (window.confirm('Go back to the original HTML? Your changes in Task 1 will be lost.')) { state.html = $('html').value = EXAM.html.starter; draw(); changed(); } };
+
+  /* ---------- Task 2 ---------- */
+  $('formLink').oninput = e => { state.formLink = e.target.value.trim(); checkLink(); changed(); };
+  $('prompt').oninput = e => { state.prompt = e.target.value; changed(); };
+  function linkProblem() {
+    const u = state.formLink;
+    if (!u) return '';
+    if (!/^https:\/\/(docs\.google\.com\/forms\/|forms\.gle\/)\S+$/i.test(u)) return 'This does not look like a Google Forms link. Copy the full link, starting with https://';
+    if (/\/edit\b/.test(u)) return 'This is the editor link. Use Copy responder link in Google Forms instead.';
+    return '';
+  }
+  function checkLink() { $('linkHint').textContent = linkProblem(); }
+
+  /* ---------- Task 3 ---------- */
+  function drawSteps() {
+    $('steps').replaceChildren(...state.steps.map((text, i) => {
+      const li = document.createElement('li'), label = document.createElement('label'), box = document.createElement('textarea');
+      label.textContent = i < CHANGES ? 'Change ' + (i + 1) : 'Extra box'; label.htmlFor = 'step' + i;
+      box.id = 'step' + i; box.rows = 2; box.maxLength = 1000; box.value = text;
+      if (i === 0) box.placeholder = 'For example: Delete the part from 0:06 to 0:09 where the screen goes black.';
+      box.oninput = () => { state.steps[i] = box.value; changed(); };
+      li.append(label, box); return li;
+    }));
+  }
+  $('addStep').onclick = () => { if (state.steps.length < 40) { state.steps.push(''); drawSteps(); $('steps').lastChild.querySelector('textarea').focus(); changed(); } };
+
+  /* ---------- Moving between tasks ---------- */
+  function show(n) {
+    document.querySelectorAll('[data-panel]').forEach(p => p.hidden = p.dataset.panel != n);
+    document.querySelectorAll('[data-task]').forEach(b => b.setAttribute('aria-current', b.dataset.task == n));
+    document.querySelectorAll('video').forEach(v => v.pause());
+    if (n == 4) review();
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll('[data-task]').forEach(b => b.onclick = () => show(b.dataset.task));
+
+  function missing() {
+    const out = [];
+    if (state.html.trim() === EXAM.html.starter.trim()) out.push('Task 1: you have not changed the HTML.');
+    if (!state.formLink) out.push('Task 2: there is no form link.'); else if (linkProblem()) out.push('Task 2: check your form link. ' + linkProblem());
+    if (!state.prompt.trim()) out.push('Task 2: there is no prompt.');
+    const n = steps().length;
+    if (!n) out.push('Task 3: there are no changes written.'); else if (n < CHANGES) out.push(`Task 3: you have written ${n} of the ${CHANGES} changes.`);
+    return out;
+  }
+  function review() {
+    const todo = missing();
+    const lines = todo.map(t => ['todo', t]);
+    if (!todo.length) lines.push(['', 'All three tasks have an answer.']);
+    if (state.prompt.trim()) lines.push(['', `Prompt: ${words(state.prompt)} words`]);
+    const over = used() - LIMIT;
+    lines.push(over > 0 ? ['todo', `Time used: ${mmss(used())}. That is ${mmss(over)} over the ${MINUTES} minutes, and it is sent to your teacher.`] : ['', `Time used: ${mmss(used())} of ${MINUTES} minutes`]);
+    $('review').replaceChildren(...lines.map(([c, t]) => { const li = document.createElement('li'); li.className = c; li.textContent = t; return li; }));
+  }
+
+  /* ---------- Submitting ---------- */
+  $('submit').onclick = () => {
+    const n = missing().length;
+    $('confirmText').textContent = (n ? 'Some answers are missing or need checking. ' : '') + `Submit the exam for ${state.name}, ID ${state.studentId}?`;
+    $('confirm').showModal();
+  };
+  $('no').onclick = () => $('confirm').close();
+  $('yes').onclick = () => { $('confirm').close(); send(); };
+
+  async function send() {
+    const box = $('sendState'), btn = $('submit');
+    save(); btn.disabled = true; box.className = ''; box.textContent = 'Sending your answers. Keep this page open.';
+    const body = { id: state.id, set: state.set, name: state.name, studentId: state.studentId, startedAt: state.startedAt,
+      html: state.html, formLink: state.formLink, prompt: state.prompt, steps: steps(),
+      minutes: Math.round(used() / 6000) / 10, ip: await ip(true), ipStart: state.ipStart || '', browser: navigator.userAgent.slice(0, 300) };
+    // A whole class submits together, so failed sends are repeated after a random wait
+    for (let i = 0; SERVER_URL && i < 5; i++) {
+      if (i) { box.textContent = 'The server is busy. Trying again. Keep this page open.'; await wait(1500 * i + Math.random() * 3000); }
+      try {
+        const stop = new AbortController(), t = setTimeout(() => stop.abort(), 45000);
+        const res = await fetch(SERVER_URL, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, signal: stop.signal });
+        const reply = await res.json(); clearTimeout(t);
+        if (reply.ok && reply.id === state.id) {
+          state = { done: true, id: state.id, name: state.name, studentId: state.studentId, at: new Date().toLocaleString('en-GB') };
+          save(); return finished();
+        }
+        if (!reply.retry) break;
+      } catch (e) { /* network problem or busy server: try again */ }
+    }
+    btn.disabled = false; box.className = 'bad';
+    box.textContent = SERVER_URL ? 'Your answers were not sent. They are still saved in this browser. Check the internet and press Submit again. If it still fails, ' : 'This exam is not connected to a server yet (config.js). For now, ';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(body)], { type: 'application/json' })); a.download = `exam-${squash(state.studentId)}.json`;
+    a.textContent = 'download your answers'; box.append(a, ' and give the file to your teacher.');
+  }
+
+  function finished() {
+    clearInterval(clock);
+    $('start').hidden = $('exam').hidden = true; $('done').hidden = false; $('saved').textContent = ''; $('who').hidden = true; $('timer').hidden = true;
+    $('doneText').textContent = `${state.name}, ID ${state.studentId}. Received ${state.at}. Receipt ${state.id.slice(-8).toUpperCase()}.`;
+    window.scrollTo(0, 0);
+  }
+})();
