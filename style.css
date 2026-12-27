@@ -72,3 +72,6 @@ dialog div{display:flex;gap:.6rem;justify-content:flex-end;margin-top:1.2rem}
 .given{max-width:82ch;margin:1rem 0;padding:.6rem .9rem;border:1px dashed #a9adb3;border-radius:8px;color:var(--muted);display:flex;gap:.7rem;align-items:baseline}
 .given b{color:var(--ink)}.given span{margin-left:auto;font-size:.85rem}
 #steps{list-style:none;padding-left:0}#steps label{margin:.2rem 0 .25rem;font-weight:600}
+.submitted{background:#e3f2f0;color:#0b4f48;border-bottom:1px solid #a7d5cf;padding:.7rem 1.5rem}
+.timer.done{background:#475569}
+textarea[readonly],input[readonly]{background:#f3f4f6}.code[readonly]{background:#2a3242}

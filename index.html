@@ -44,6 +44,7 @@
 </main>
 
 <div id="exam" hidden>
+  <div class="submitted" id="doneBanner" role="status" hidden><b>Your exam is submitted.</b> <span id="doneText"></span> Your work stays on this screen so your teacher can check it, but it cannot be changed. Do not close this page, and do not delete your Google Form: it is still being marked.</div>
   <div class="timeup" id="timeUp" role="alert" hidden>Your <span class="mins">50</span> minutes are over. You can keep working and submit, but the extra time is recorded and sent to your teacher.</div>
   <nav class="tabs" aria-label="Tasks">
     <button data-task="1">Task 1: HTML <span>10</span></button>
@@ -54,7 +55,7 @@
   <main>
     <section data-panel="1">
       <h2>Change the web page</h2>
-      <p>Compare the two pictures. There are <b>10 changes</b>. Edit the HTML below until your page looks like the second picture. Each change carries 1 mark.</p>
+      <p>Compare the two pictures. There are <b>13 changes</b>. Edit the HTML below until your page looks like the second picture. Ten changes carry 0.7 marks each, and three harder ones carry 1 mark each.</p>
       <p>You will need these values: <span id="values"></span></p>
       <div class="two">
         <figure><figcaption>Page now</figcaption><a target="_blank" id="beforeLink"><img id="beforePic" alt="Picture of the page before the changes"></a></figure>
@@ -118,11 +119,6 @@
   </main>
 </div>
 
-<main id="done" class="start" hidden>
-  <h1>Your exam is submitted</h1>
-  <p class="lead" id="doneText"></p>
-  <p>Do not delete or close your Google Form. It is still being marked.</p>
-</main>
 
 <dialog id="confirm"><p id="confirmText"></p><div><button type="button" id="no">Go back</button><button type="button" class="primary" id="yes">Submit now</button></div></dialog>
 <script src="config.js"></script>

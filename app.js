@@ -77,7 +77,7 @@
   function begin(name, sid, roll) {
     let old = null;
     try { old = JSON.parse(localStorage.getItem(draftKey(sid))); } catch (e) {}
-    if (old && old.done) { state = old; return finished(); }
+    if (old && old.done) old = Object.assign({ html: EXAM.html.starter, formLink: '', prompt: '', steps: [] }, old);
     state = old || { id: newId(), set: EXAM.set, startedAt: new Date().toLocaleString('en-GB'), startedMs: Date.now(), html: EXAM.html.starter, formLink: '', prompt: '', steps: Array(CHANGES).fill('') };
     if (!state.startedMs) state.startedMs = Date.now();
     while (state.steps.length < CHANGES) state.steps.push('');
@@ -87,6 +87,7 @@
     $('html').value = state.html; $('formLink').value = state.formLink; $('prompt').value = state.prompt;
     drawSteps(); draw(); checkLink(); save();
     $('start').hidden = true; $('exam').hidden = false; show(1);
+    if (state.done) return finished();
     tick(); clearInterval(clock); clock = setInterval(tick, 1000);
     sendStart(!!old);
   }
@@ -198,6 +199,7 @@
     if (state.prompt.trim()) lines.push(['', `Prompt: ${words(state.prompt)} words`]);
     const over = used() - LIMIT;
     lines.push(over > 0 ? ['todo', `Time used: ${mmss(used())}. That is ${mmss(over)} over the ${MINUTES} minutes, and it is sent to your teacher.`] : ['', `Time used: ${mmss(used())} of ${MINUTES} minutes`]);
+    if (state.done) { lines.length = 0; lines.push(['', `Submitted ${state.at}.`]); }
     $('review').replaceChildren(...lines.map(([c, t]) => { const li = document.createElement('li'); li.className = c; li.textContent = t; return li; }));
   }
 
@@ -224,7 +226,7 @@
         const res = await fetch(SERVER_URL, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, signal: stop.signal });
         const reply = await res.json(); clearTimeout(t);
         if (reply.ok && reply.id === state.id) {
-          state = { done: true, id: state.id, name: state.name, studentId: state.studentId, roll: state.roll, at: new Date().toLocaleString('en-GB') };
+          state.done = true; state.at = new Date().toLocaleString('en-GB'); state.minutes = body.minutes;
           save(); return finished();
         }
         if (!reply.retry) break;
@@ -237,10 +239,17 @@
     a.textContent = 'download your answers'; box.append(a, ' and give the file to your teacher.');
   }
 
+  // After submitting, the work stays on screen for the teacher to check, but nothing can be changed
   function finished() {
     clearInterval(clock);
-    $('start').hidden = $('exam').hidden = true; $('done').hidden = false; $('saved').textContent = ''; $('who').hidden = true; $('timer').hidden = true;
-    $('doneText').textContent = `${state.name}, registration number ${state.studentId}, exam roll ${state.roll || "-"}. Received ${state.at}. Receipt ${state.id.slice(-8).toUpperCase()}.`;
+    $('start').hidden = true; $('exam').hidden = false; $('timeUp').hidden = true; $('saved').textContent = 'Submitted';
+    const t = $('timer'); t.hidden = false; t.className = 'timer done'; t.textContent = 'Submitted' + (state.minutes ? ` after ${mmss(state.minutes * 60000)}` : '');
+    $('doneText').textContent = `${state.name}, registration number ${state.studentId}, exam roll ${state.roll || '-'}. Received ${state.at}. Receipt ${state.id.slice(-8).toUpperCase()}.`;
+    $('doneBanner').hidden = false;
+    document.querySelectorAll('#exam textarea, #exam input').forEach(e => { e.readOnly = true; });
+    ['reset', 'addStep', 'submit'].forEach(id => { $(id).disabled = true; $(id).hidden = true; });
+    $('sendState').className = ''; $('sendState').textContent = 'Submitted. The answers on these pages are the ones your teacher received.';
+    document.querySelectorAll('#exam [data-panel="4"] p').forEach(p => { if (/submit once/.test(p.textContent)) p.hidden = true; });
     window.scrollTo(0, 0);
   }
 })();
