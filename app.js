@@ -31,25 +31,30 @@
     return crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, key, buf.slice(12));
   }
   const files = {};
-  const asset = name => files[name] || (files[name] = open('exam/' + assets[name].file).then(b => URL.createObjectURL(new Blob([b], { type: assets[name].type }))));
+  const asset = name => files[name] || (files[name] = open('exam/' + assets[name].file)
+    .then(b => URL.createObjectURL(new Blob([b], { type: assets[name].type })))
+    .catch(err => { delete files[name]; $('assetWarn').hidden = false; throw err; }));
+  const show_ = p => p.catch(() => {}); // a failed picture shows the warning; the rest of the exam carries on
 
+  let opening = false;
   $('startForm').onsubmit = async e => {
     e.preventDefault();
+    if (opening) return; // a second click or Enter while the exam is opening
     const name = $('name').value.trim(), sid = $('sid').value.trim(), roll = $('roll').value.trim(), msg = $('startMsg'), btn = $('startBtn');
     $('sid').setCustomValidity(squash(sid) ? '' : 'Enter your registration number using English letters or numbers.');
     $('roll').setCustomValidity(squash(roll) ? '' : 'Enter your exam roll using English letters or numbers.');
     if (!name || !squash(sid) || !squash(roll)) { $('startForm').reportValidity(); return; }
     if (!window.crypto || !crypto.subtle) { msg.textContent = 'This browser cannot open the exam. Use Chrome, Edge or Firefox, and the https:// link.'; return; }
-    btn.disabled = true; msg.textContent = 'Opening the exam…';
+    btn.disabled = true; opening = true; msg.textContent = 'Opening the exam…';
     try {
       if (!EXAM) { await unlock($('pw').value); ready(); }
     } catch (err) {
-      btn.disabled = false; EXAM = null;
+      btn.disabled = false; opening = false; EXAM = null;
       msg.textContent = err === 404 || (err && err.name === 'OperationError') ? 'This password is not correct. Check it with your teacher.'
         : 'The exam could not be opened. Check the internet and try again.';
       return;
     }
-    msg.textContent = ''; btn.disabled = false;
+    msg.textContent = ''; btn.disabled = false; opening = false;
     begin(name, sid, roll);
   };
   $('sid').oninput = () => $('sid').setCustomValidity('');
@@ -59,25 +64,37 @@
   function ready() {
     const h = EXAM.html;
     $('values').innerHTML = h.values.map(v => `<code>${v}</code>`).join(' ');
-    for (const [k, file] of [['before', h.files.before], ['after', h.files.after]]) asset(file).then(u => { $(k + 'Pic').src = u; $(k + 'Link').href = u; });
-    asset(h.files.after).then(u => { $('peekPic').src = u; });
-    asset(h.picture).then(u => fetch(u)).then(r => r.text()).then(t => { picture = 'data:image/svg+xml,' + encodeURIComponent(t).replace(/'/g, '%27'); if (state && !state.done) draw(); });
+    for (const [k, file] of [['before', h.files.before], ['after', h.files.after]]) show_(asset(file).then(u => { $(k + 'Pic').src = u; $(k + 'Link').href = u; }));
+    show_(asset(h.files.after).then(u => { $('peekPic').src = u; }));
+    show_(asset(h.picture).then(u => fetch(u)).then(r => r.text()).then(t => { picture = 'data:image/svg+xml,' + encodeURIComponent(t).replace(/'/g, '%27'); if (state) draw(); }));
     $('formDesc').textContent = EXAM.form.description;
     $('formTable').innerHTML = '<tr><th>Question</th><th>Type</th><th>Options</th><th>Settings</th></tr>' + EXAM.form.sections.map(s =>
       `<tr class="sec"><td colspan="4">${s.name}</td></tr>` + s.rows.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('')).join('');
     $('promptTask').innerHTML = EXAM.prompt;
-    asset(EXAM.video.before).then(u => { $('v1').src = u; });
-    asset(EXAM.video.after).then(u => { $('v2').src = u; });
+    show_(asset(EXAM.video.before).then(u => { $('v1').src = u; }));
+    show_(asset(EXAM.video.after).then(u => { $('v2').src = u; }));
   }
 
   function newId() {
     return 'S' + Date.now().toString(36) + '-' + Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(36).padStart(2, '0')).join('');
   }
 
+  // Saved work from this browser, made safe whatever shape it is in (an older version, or edited by hand)
+  function tidy(d) {
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+    const text = v => typeof v === 'string' ? v : '';
+    return Object.assign(d, {
+      id: /^[\w-]{8,60}$/.test(d.id) ? d.id : newId(), set: EXAM.set,
+      startedMs: Number.isFinite(d.startedMs) ? d.startedMs : Date.now(), startedAt: text(d.startedAt) || new Date().toLocaleString('en-GB'),
+      html: typeof d.html === 'string' ? d.html : EXAM.html.starter, formLink: text(d.formLink), prompt: text(d.prompt),
+      steps: Array.isArray(d.steps) ? d.steps.slice(0, 40).map(text) : [], done: d.done === true, ipStart: text(d.ipStart)
+    });
+  }
+
   function begin(name, sid, roll) {
     let old = null;
     try { old = JSON.parse(localStorage.getItem(draftKey(sid))); } catch (e) {}
-    if (old && old.done) old = Object.assign({ html: EXAM.html.starter, formLink: '', prompt: '', steps: [] }, old);
+    old = tidy(old);
     state = old || { id: newId(), set: EXAM.set, startedAt: new Date().toLocaleString('en-GB'), startedMs: Date.now(), html: EXAM.html.starter, formLink: '', prompt: '', steps: Array(CHANGES).fill('') };
     if (!state.startedMs) state.startedMs = Date.now();
     while (state.steps.length < CHANGES) state.steps.push('');
@@ -93,7 +110,7 @@
   }
 
   /* ---------- Clock ---------- */
-  const used = () => Date.now() - state.startedMs;
+  const used = () => Math.max(0, Date.now() - state.startedMs); // a computer clock set back never shows negative time
   function tick() {
     const left = LIMIT - used(), t = $('timer');
     t.hidden = false;
@@ -185,7 +202,8 @@
 
   function missing() {
     const out = [];
-    if (state.html.trim() === EXAM.html.starter.trim()) out.push('Task 1: you have not changed the HTML.');
+    if (!state.html.trim()) out.push('Task 1: the HTML is empty. Use "Start again" to get the original back.');
+    else if (state.html.trim() === EXAM.html.starter.trim()) out.push('Task 1: you have not changed the HTML.');
     if (!state.formLink) out.push('Task 2: there is no form link.'); else if (linkProblem()) out.push('Task 2: check your form link. ' + linkProblem());
     if (!state.prompt.trim()) out.push('Task 2: there is no prompt.');
     const n = steps().length;
@@ -212,7 +230,13 @@
   $('no').onclick = () => $('confirm').close();
   $('yes').onclick = () => { $('confirm').close(); send(); };
 
+  let sending = false;
   async function send() {
+    if (sending || state.done) return; // already on its way, or already received
+    sending = true;
+    try { await sendOnce(); } finally { sending = false; }
+  }
+  async function sendOnce() {
     const box = $('sendState'), btn = $('submit');
     save(); btn.disabled = true; box.className = ''; box.textContent = 'Sending your answers. Keep this page open.';
     const body = { id: state.id, set: state.set, name: state.name, studentId: state.studentId, roll: state.roll, startedAt: state.startedAt,

@@ -5,7 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>IER Practical Exam</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Playfair+Display:wght@700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
@@ -45,6 +47,7 @@
 
 <div id="exam" hidden>
   <div class="submitted" id="doneBanner" role="status" hidden><b>Your exam is submitted.</b> <span id="doneText"></span> Your work stays on this screen so your teacher can check it, but it cannot be changed. Do not close this page, and do not delete your Google Form: it is still being marked.</div>
+  <div class="timeup" id="assetWarn" role="alert" hidden>Some pictures or videos did not load. Check the internet and reload the page (your work is saved, and the clock keeps running).</div>
   <div class="timeup" id="timeUp" role="alert" hidden>Your <span class="mins">50</span> minutes are over. You can keep working and submit, but the extra time is recorded and sent to your teacher.</div>
   <nav class="tabs" aria-label="Tasks">
     <button data-task="1">Task 1: HTML <span>10</span></button>
