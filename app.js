@@ -35,8 +35,10 @@
 
   $('startForm').onsubmit = async e => {
     e.preventDefault();
-    const name = $('name').value.trim(), sid = $('sid').value.trim(), msg = $('startMsg'), btn = $('startBtn');
-    if (!name || !squash(sid)) { $('sid').setCustomValidity(squash(sid) ? '' : 'Enter your student ID using English letters or numbers.'); $('startForm').reportValidity(); return; }
+    const name = $('name').value.trim(), sid = $('sid').value.trim(), roll = $('roll').value.trim(), msg = $('startMsg'), btn = $('startBtn');
+    $('sid').setCustomValidity(squash(sid) ? '' : 'Enter your registration number using English letters or numbers.');
+    $('roll').setCustomValidity(squash(roll) ? '' : 'Enter your exam roll using English letters or numbers.');
+    if (!name || !squash(sid) || !squash(roll)) { $('startForm').reportValidity(); return; }
     if (!window.crypto || !crypto.subtle) { msg.textContent = 'This browser cannot open the exam. Use Chrome, Edge or Firefox, and the https:// link.'; return; }
     btn.disabled = true; msg.textContent = 'Opening the exam…';
     try {
@@ -48,9 +50,10 @@
       return;
     }
     msg.textContent = ''; btn.disabled = false;
-    begin(name, sid);
+    begin(name, sid, roll);
   };
   $('sid').oninput = () => $('sid').setCustomValidity('');
+  $('roll').oninput = () => $('roll').setCustomValidity('');
   $('pw').oninput = () => { $('startMsg').textContent = ''; };
 
   function ready() {
@@ -71,15 +74,15 @@
     return 'S' + Date.now().toString(36) + '-' + Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(36).padStart(2, '0')).join('');
   }
 
-  function begin(name, sid) {
+  function begin(name, sid, roll) {
     let old = null;
     try { old = JSON.parse(localStorage.getItem(draftKey(sid))); } catch (e) {}
     if (old && old.done) { state = old; return finished(); }
     state = old || { id: newId(), set: EXAM.set, startedAt: new Date().toLocaleString('en-GB'), startedMs: Date.now(), html: EXAM.html.starter, formLink: '', prompt: '', steps: Array(CHANGES).fill('') };
     if (!state.startedMs) state.startedMs = Date.now();
     while (state.steps.length < CHANGES) state.steps.push('');
-    state.name = name; state.studentId = sid;
-    $('who').textContent = `${name}, ${sid}`; $('who').hidden = false;
+    state.name = name; state.studentId = sid; state.roll = roll;
+    $('who').textContent = `${name}, Reg. ${sid}, Roll ${roll}`; $('who').hidden = false;
     $('formTitle').textContent = `${EXAM.form.title} - ${sid}`;
     $('html').value = state.html; $('formLink').value = state.formLink; $('prompt').value = state.prompt;
     drawSteps(); draw(); checkLink(); save();
@@ -118,7 +121,7 @@
   async function sendStart(again) {
     const where = await ip();
     if (where && !state.ipStart) { state.ipStart = where; save(); }
-    const body = { type: 'start', id: state.id, set: state.set, name: state.name, studentId: state.studentId, ip: where, browser: navigator.userAgent.slice(0, 300), again };
+    const body = { type: 'start', id: state.id, set: state.set, name: state.name, studentId: state.studentId, roll: state.roll, ip: where, browser: navigator.userAgent.slice(0, 300), again };
     for (let i = 0; SERVER_URL && i < 4; i++) {
       if (i) await wait(2000 * i + Math.random() * 4000);
       try { const reply = await post(body); if (reply.ok || !reply.retry) return; } catch (e) { /* try again */ }
@@ -201,7 +204,7 @@
   /* ---------- Submitting ---------- */
   $('submit').onclick = () => {
     const n = missing().length;
-    $('confirmText').textContent = (n ? 'Some answers are missing or need checking. ' : '') + `Submit the exam for ${state.name}, ID ${state.studentId}?`;
+    $('confirmText').textContent = (n ? 'Some answers are missing or need checking. ' : '') + `Submit the exam for ${state.name}, registration number ${state.studentId}, exam roll ${state.roll}?`;
     $('confirm').showModal();
   };
   $('no').onclick = () => $('confirm').close();
@@ -210,7 +213,7 @@
   async function send() {
     const box = $('sendState'), btn = $('submit');
     save(); btn.disabled = true; box.className = ''; box.textContent = 'Sending your answers. Keep this page open.';
-    const body = { id: state.id, set: state.set, name: state.name, studentId: state.studentId, startedAt: state.startedAt,
+    const body = { id: state.id, set: state.set, name: state.name, studentId: state.studentId, roll: state.roll, startedAt: state.startedAt,
       html: state.html, formLink: state.formLink, prompt: state.prompt, steps: steps(),
       minutes: Math.round(used() / 6000) / 10, ip: await ip(true), ipStart: state.ipStart || '', browser: navigator.userAgent.slice(0, 300) };
     // A whole class submits together, so failed sends are repeated after a random wait
@@ -221,7 +224,7 @@
         const res = await fetch(SERVER_URL, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, signal: stop.signal });
         const reply = await res.json(); clearTimeout(t);
         if (reply.ok && reply.id === state.id) {
-          state = { done: true, id: state.id, name: state.name, studentId: state.studentId, at: new Date().toLocaleString('en-GB') };
+          state = { done: true, id: state.id, name: state.name, studentId: state.studentId, roll: state.roll, at: new Date().toLocaleString('en-GB') };
           save(); return finished();
         }
         if (!reply.retry) break;
@@ -237,7 +240,7 @@
   function finished() {
     clearInterval(clock);
     $('start').hidden = $('exam').hidden = true; $('done').hidden = false; $('saved').textContent = ''; $('who').hidden = true; $('timer').hidden = true;
-    $('doneText').textContent = `${state.name}, ID ${state.studentId}. Received ${state.at}. Receipt ${state.id.slice(-8).toUpperCase()}.`;
+    $('doneText').textContent = `${state.name}, registration number ${state.studentId}, exam roll ${state.roll || "-"}. Received ${state.at}. Receipt ${state.id.slice(-8).toUpperCase()}.`;
     window.scrollTo(0, 0);
   }
 })();
