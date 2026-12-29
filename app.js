@@ -68,8 +68,10 @@
     show_(asset(h.files.after).then(u => { $('peekPic').src = u; }));
     show_(asset(h.picture).then(u => fetch(u)).then(r => r.text()).then(t => { picture = 'data:image/svg+xml,' + encodeURIComponent(t).replace(/'/g, '%27'); if (state) draw(); }));
     $('formDesc').textContent = EXAM.form.description;
-    $('formTable').innerHTML = '<tr><th>Question</th><th>Type</th><th>Options</th><th>Settings</th></tr>' + EXAM.form.sections.map(s =>
+    const formTable = sections => '<tr><th>Question</th><th>Type</th><th>Options</th><th>Settings</th></tr>' + sections.map(s =>
       `<tr class="sec"><td colspan="4">${s.name}</td></tr>` + s.rows.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('')).join('');
+    $('formTable').innerHTML = formTable(EXAM.form.sections);
+    $('formTable2').innerHTML = formTable(EXAM.form.extra || []);
     $('promptTask').innerHTML = EXAM.prompt;
     show_(asset(EXAM.video.before).then(u => { $('v1').src = u; }));
     show_(asset(EXAM.video.after).then(u => { $('v2').src = u; }));
