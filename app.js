@@ -73,6 +73,8 @@
     $('promptTask').innerHTML = EXAM.prompt;
     show_(asset(EXAM.video.before).then(u => { $('v1').src = u; }));
     show_(asset(EXAM.video.after).then(u => { $('v2').src = u; }));
+    if (EXAM.video.overlay) show_(asset(EXAM.video.overlay).then(u => { $('v3').src = u; }));
+    if (EXAM.video.logo) show_(asset(EXAM.video.logo).then(u => { $('logoPic').src = u; }));
   }
 
   function newId() {

@@ -75,3 +75,6 @@ dialog div{display:flex;gap:.6rem;justify-content:flex-end;margin-top:1.2rem}
 .submitted{background:#e3f2f0;color:#0b4f48;border-bottom:1px solid #a7d5cf;padding:.7rem 1.5rem}
 .timer.done{background:#475569}
 textarea[readonly],input[readonly]{background:#f3f4f6}.code[readonly]{background:#2a3242}
+.given-files{margin-top:1rem}
+.logoBox{aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;background:repeating-conic-gradient(#eef0f2 0 25%,#fff 0 50%) 0 0/20px 20px}
+figure .logoBox img{width:auto;height:70%}
