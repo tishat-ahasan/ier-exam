@@ -15,21 +15,47 @@
   document.querySelectorAll('.mins').forEach(e => e.textContent = MINUTES);
 
   /* ---------- Opening a set with its password ---------- */
-  async function unlock(password) {
+  // The password names the set's files. The key that opens them comes from the exam server, which gives it
+  // only during that set's time slot, so a password stops working after its exam.
+  class Shown extends Error {} // a message for the student
+  async function unlock(password, sid) {
     const enc = new TextEncoder(), clean = password.toUpperCase().replace(/[^A-Z0-9]/g, '');
     const base = await crypto.subtle.importKey('raw', enc.encode(clean), 'PBKDF2', false, ['deriveBits']);
     const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(SALT), iterations: ROUNDS }, base, 384));
     const id = Array.from(bits.slice(0, 16), b => b.toString(16).padStart(2, '0')).join('');
-    key = await crypto.subtle.importKey('raw', bits.slice(16), 'AES-GCM', false, ['decrypt']);
-    const bundle = JSON.parse(new TextDecoder().decode(await open('exam/' + id + '.bin')));
+    const res = await fetch('exam/' + id + '.bin', { cache: 'no-cache' });
+    if (!res.ok) throw res.status; // 404: no set has this password
+    const raw = await res.arrayBuffer();
+    key = await crypto.subtle.importKey('raw', hex(await setKey(id, clean, sid)), 'AES-GCM', false, ['decrypt']);
+    const bundle = JSON.parse(new TextDecoder().decode(await decrypt(raw)));
     EXAM = bundle.exam; assets = bundle.assets;
+  }
+  const hex = h => new Uint8Array(h.match(/../g).map(b => parseInt(b, 16)));
+  async function setKey(id, password, sid) {
+    const kept = 'ier-key-' + id;
+    try { const k = sessionStorage.getItem(kept); if (/^[0-9a-f]{64}$/.test(k)) return k; } catch (e) {} // a reload in this tab
+    if (!SERVER_URL) throw new Shown('This exam is not connected to a server yet (config.js).');
+    let reply = null;
+    for (let i = 0; i < 4 && !reply; i++) {
+      if (i) await wait(1500 * i + Math.random() * 2000);
+      try { const r = await post({ type: 'unlock', password: password, studentId: sid }); if (r && (r.ok || !r.retry)) reply = r; } catch (e) { /* try again */ }
+    }
+    if (!reply) throw new Shown('The exam server could not be reached. Check the internet and try again.');
+    if (reply.ok && /^[0-9a-f]{64}$/.test(reply.key)) { try { sessionStorage.setItem(kept, reply.key); } catch (e) {} return reply.key; }
+    const at = reply.opens ? reply.opens.slice(11) : '';
+    throw new Shown({
+      early: `This exam has not started yet. It opens at ${at}.`,
+      late: `This exam started at ${at} and it is too late to start it now. Talk to your teacher.`,
+      expired: 'This password has expired: its exam is over.',
+      wrong: 'This password is not correct. Check it with your teacher.'
+    }[reply.error] || 'This exam is not open now. Talk to your teacher.');
   }
   async function open(url) {
     const res = await fetch(url, { cache: 'no-cache' });
     if (!res.ok) throw res.status;
-    const buf = new Uint8Array(await res.arrayBuffer());
-    return crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, key, buf.slice(12));
+    return decrypt(await res.arrayBuffer());
   }
+  const decrypt = raw => { const buf = new Uint8Array(raw); return crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, key, buf.slice(12)); };
   const files = {};
   const asset = name => files[name] || (files[name] = open('exam/' + assets[name].file)
     .then(b => URL.createObjectURL(new Blob([b], { type: assets[name].type })))
@@ -47,10 +73,10 @@
     if (!window.crypto || !crypto.subtle) { msg.textContent = 'This browser cannot open the exam. Use Chrome, Edge or Firefox, and the https:// link.'; return; }
     btn.disabled = true; opening = true; msg.textContent = 'Opening the exam…';
     try {
-      if (!EXAM) { await unlock($('pw').value); ready(); }
+      if (!EXAM) { await unlock($('pw').value, sid); ready(); }
     } catch (err) {
       btn.disabled = false; opening = false; EXAM = null;
-      msg.textContent = err === 404 || (err && err.name === 'OperationError') ? 'This password is not correct. Check it with your teacher.'
+      msg.textContent = err instanceof Shown ? err.message : err === 404 || (err && err.name === 'OperationError') ? 'This password is not correct. Check it with your teacher.'
         : 'The exam could not be opened. Check the internet and try again.';
       return;
     }
