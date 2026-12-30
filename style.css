@@ -7,7 +7,7 @@ h2{font-size:1.8rem;margin:0 0 .5rem}
 h3{font-size:1.15rem;margin:2rem 0 .4rem}
 p{max-width:78ch;margin:.5rem 0}
 a{color:var(--indigo)}
-.top{background:var(--ink);color:#fff;border-bottom:3px solid #0d9488;padding:.8rem 1.5rem;display:flex;gap:.3rem 1.5rem;flex-wrap:wrap;align-items:baseline}
+.top{position:sticky;top:0;z-index:6;background:var(--ink);color:#fff;border-bottom:3px solid #0d9488;padding:.8rem 1.5rem;display:flex;gap:.3rem 1.5rem;flex-wrap:wrap;align-items:baseline}
 .brand{font-family:'Playfair Display',Georgia,serif;font-size:1.25rem;font-weight:700}
 .who{color:#cfd6df;overflow-wrap:anywhere}
 .saved{margin-left:auto;color:#9fd8cf;font-size:.9rem}
@@ -27,7 +27,7 @@ button:hover{border-color:var(--indigo);color:var(--indigo)}
 .primary:disabled{opacity:.6;cursor:wait}
 .card .primary{margin-top:1.2rem;width:100%;padding:.75rem}
 :focus-visible{outline:3px solid #6366f1;outline-offset:2px}
-.tabs{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--line);display:flex;gap:.4rem;padding:.6rem 1.5rem;overflow-x:auto}
+.tabs{position:sticky;top:var(--top-h,0px);z-index:5;background:var(--paper);border-bottom:1px solid var(--line);display:flex;gap:.4rem;padding:.6rem 1.5rem;overflow-x:auto}
 .tabs button{white-space:nowrap;flex:none;padding:.45rem .9rem}
 .tabs button span{font-weight:400;color:var(--muted);margin-left:.3rem}
 .tabs button[aria-current=true]{background:var(--indigo);border-color:var(--indigo);color:#fff}

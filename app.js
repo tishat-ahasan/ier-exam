@@ -140,6 +140,12 @@
   }
 
   /* ---------- Clock ---------- */
+  // The top bar (with the timer) stays on screen while scrolling; the task tabs stick just below it
+  (function () {
+    const top = document.querySelector('.top'), fit = () => document.documentElement.style.setProperty('--top-h', top.offsetHeight + 'px');
+    fit(); window.addEventListener('resize', fit);
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(top);
+  })();
   const used = () => Math.max(0, Date.now() - state.startedMs); // a computer clock set back never shows negative time
   function tick() {
     const left = LIMIT - used(), t = $('timer');
